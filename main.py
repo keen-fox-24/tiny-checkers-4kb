@@ -1,110 +1,148 @@
-import json,os,urllib.request
-U=os.environ["MAKEFUN_ENV_URL"]
-def P(p,b):
- q=urllib.request.Request(U+p,data=json.dumps(b).encode(),headers={"content-type":"application/json"})
- return json.load(urllib.request.urlopen(q))
-F="abcdefgh";NM=[];ST=[];JP=[];PM=[];PK=[];MIR=[]
-for i in range(32):
- r,f=i//4,2*(i%4)+(i//4)%2
- NM.append(F[f]+str(r+1));MIR.append((7-r)*4+(7-f-(7-r)%2)//2)
- PM.append(r*2+(4 if f in(3,4) else 2 if f in(2,5) else 0)+(4 if r==0 else 6 if r==6 else 0))
- PK.append(int(10-2*(abs(f-3.5)+abs(r-3.5))))
- st=[];jp=[]
- for df,dr in((1,1),(1,-1),(-1,1),(-1,-1)):
-  f1,r1=f+df,r+dr
-  if 0<=f1<8 and 0<=r1<8:
-   t=r1*4+(f1-r1%2)//2;st.append((dr,t));f2,r2=f+2*df,r+2*dr
-   if 0<=f2<8 and 0<=r2<8:jp.append((dr,t,r2*4+(f2-r2%2)//2))
- ST.append(st);JP.append(jp)
-def jd(own,ene,K,sq,king,fwd,path,cap,out):
- ext=0
- for dr,mid,land in JP[sq]:
-  if (not king and dr!=fwd) or not (ene>>mid)&1 or (own|ene)>>land&1:continue
-  ext=1;nene=ene^(1<<mid);nK=K&~(1<<mid)
-  if not king and (land>=28 or land<4):out.append((path+[land],own|(1<<land),nene,nK|(1<<land),1))
-  else:jd(own,nene,nK,land,king,fwd,path+[land],1,out)
- if not ext and cap:out.append((path,own|(1<<sq),ene,K|(1<<sq) if king else K,1))
-def gen(B,W,K,side):
- own,ene=(B,W) if side==0 else (W,B);fwd=1 if side==0 else -1;caps=[];qui=[];occ=own|ene;m=own
- while m:
-  l=m&-m;sq=l.bit_length()-1;m^=l;king=1 if (K>>sq)&1 else 0
-  jd(own^l,ene,K&~l,sq,king,fwd,[sq],0,caps)
-  for dr,t in ST[sq]:
-   if (king or dr==fwd) and not (occ>>t)&1:
-    nK=K
-    if king:nK=K^l|(1<<t)
-    elif t>=28 or t<4:nK=K|(1<<t)
-    qui.append(([sq,t],own^l|(1<<t),ene,nK,0))
- return caps,qui
-def ev(B,W,K):
- s=0;b=B
- while b:
-  l=b&-b;i=l.bit_length()-1;b^=l;s+=(200+PK[i]) if (K>>i)&1 else 100+PM[i]
- w=W
- while w:
-  l=w&-w;i=l.bit_length()-1;w^=l;s-=(200+PK[i]) if (K>>i)&1 else 100+PM[MIR[i]]
- nb=B.bit_count();nw=W.bit_count()
- return s+(nb-nw)*(24-nb-nw)
-TT={};ND=[0];BUD=[30000]
+import os,json,urllib.request as U
+DR=((0,1),(2,3))
+NX=[]
+for s in range(32):
+ r=s>>2;p=s&3
+ if r%2==0:st=[s+3 if p>0 else-1,s+4,s-5 if p>0 else-1,s-4]
+ else:st=[s+4,s+5 if p<3 else-1,s-4,s-3 if p<3 else-1]
+ if r==7:st[0]=st[1]=-1
+ if r==0:st[2]=st[3]=-1
+ NX.append(st)
+PM=[];PK=[]
+for s in range(32):
+ r=s>>2;f=2*(s&3)+(r&1)
+ PM.append([0,4,9,15,22,32,46,0][r]+(5 if f in(3,4)else 3 if f in(2,5)else 0)+(5 if r==0 else 0))
+ PK.append(4*(min(r,7-r)+min(f,7-f))-6)
+PW=PM[::-1];KW=PK[::-1]
+KV=190
+def pcs(bb):
+ while bb:
+  b=bb&-bb;yield b.bit_length()-1;bb^=b
+def ev(S):
+ a,b,c,e=S
+ mt=100*(a.bit_count()-c.bit_count())+KV*(b.bit_count()-e.bit_count());sc=mt
+ for bb,tb,sg in((a,PM,1),(c,PW,-1),(b,PK,1),(e,KW,-1)):
+  for i in pcs(bb):sc+=sg*tb[i]
+ tot=(a|b|c|e).bit_count()
+ sc+=mt*(24-tot)//20 if mt>=0 else-((-mt)*(24-tot)//20)
+ return sc
+def ap(S,s,t,sd,kg,cap):
+ v=list(S)
+ if cap>=0:
+  fm=(1-sd)*2
+  if(v[fm]>>cap)&1:v[fm]^=1<<cap
+  else:v[fm+1]^=1<<cap
+ oi=sd*2+kg;pr=False
+ if not kg and(t>=28 or t<=3):
+  v[oi]^=1<<s;v[sd*2+1]|=1<<t;pr=True
+ else:v[oi]=v[oi]^(1<<s)^(1<<t)
+ return tuple(v),pr
+def caps(S,s,sd,kg):
+ occ=S[0]|S[1]|S[2]|S[3];foe=S[(1-sd)*2]|S[(1-sd)*2+1];out=[]
+ for d in((0,1,2,3)if kg else DR[sd]):
+  m=NX[s][d];l=NX[m][d]if m>=0 else-1
+  if m<0 or l<0:continue
+  if(foe>>m)&1 and not(occ>>l)&1:
+   NS,pr=ap(S,s,l,sd,kg,m)
+   if pr:out.append((NS,(s,l)))
+   else:
+    sub=caps(NS,l,sd,kg)
+    if sub:
+     for NS2,P in sub:out.append((NS2,(s,)+P))
+    else:out.append((NS,(s,l)))
+ return out
+def gen(S,sd):
+ res=[]
+ for kg in(0,1):
+  for s in pcs(S[sd*2+kg]):
+   for NS,P in caps(S,s,sd,kg):res.append((NS,P,len(P)-1))
+ if res:return res
+ occ=S[0]|S[1]|S[2]|S[3]
+ for kg in(0,1):
+  for s in pcs(S[sd*2+kg]):
+   for d in((0,1,2,3)if kg else DR[sd]):
+    t=NX[s][d]
+    if t>=0 and not(occ>>t)&1:
+     NS,pr=ap(S,s,t,sd,kg,-1);res.append((NS,(s,t),0))
+ return res
+TT={};ND=[0];BUD=28000;INF=10**9;MATE=900000
 class TO(Exception):pass
-def S(B,W,K,side,dep,al,be,nc,ply,q):
+def qs(S,sd,al,be,ply,nc):
  ND[0]+=1
- if ND[0]>BUD[0]:raise TO
+ if ND[0]>BUD:raise TO
  if nc>=40:return 0
- caps,qui=gen(B,W,K,side)
- if not caps and not qui:return -100000+ply
- if caps and (dep>0 or q<12):mv=caps
- elif dep<=0:return ev(B,W,K) if side==0 else -ev(B,W,K)
- else:mv=qui
- key=(B,W,K,side);hit=TT.get(key);tp=None
- if hit and dep>0:
-  if hit[0]>=dep:
-   if hit[2]==0:return hit[1]
-   if hit[2]==1:al=max(al,hit[1])
-   else:be=min(be,hit[1])
-   if al>=be:return hit[1]
-  tp=hit[3]
- def ok(m):
-  if tp is not None and m[0]==tp:return -99
-  if m[4]:return -50-len(m[0])
-  d=m[0][1];return -(PM[d] if side==0 else PM[MIR[d]])
- mv.sort(key=ok)
- best=-10**9;bp=None;oa=al
- for path,nown,nene,nK,isc in mv:
-  nB,nW=(nown,nene) if side==0 else (nene,nown)
-  v=-S(nB,nW,nK,1-side,dep-1,-be,-al,0 if isc else nc+1,ply+1,q+1 if dep<=0 else 0)
-  if v>best:best=v;bp=path
+ ms=gen(S,sd)
+ if not ms:return -MATE+ply
+ if ms[0][2]==0:
+  v=ev(S);return v if sd==0 else-v
+ bst=-INF
+ for NS,P,cn in ms:
+  v=-qs(NS,1-sd,-be,-al,ply+1,0)
+  if v>bst:bst=v
   if v>al:al=v
   if al>=be:break
- if dep>0:TT[key]=(dep,best,1 if best>=be else 0 if best>oa else 2,bp)
- return best
-def choose(pos):
- f=pos.split();B=W=K=0
- for i,c in enumerate(f[0]):
-  if c=="b":B|=1<<i
-  elif c=="w":W|=1<<i
-  elif c=="B":B|=1<<i;K|=1<<i
-  elif c=="W":W|=1<<i;K|=1<<i
- side=0 if f[1]=="b" else 1;nc=int(f[2])
- caps,qui=gen(B,W,K,side);mv=caps or qui
- if len(mv)==1:return "".join(NM[s] for s in mv[0][0])
- ND[0]=0;BUD[0]=12000+(24-(B|W).bit_count())*900;best=mv[0][0];vals={}
- for dep in range(1,60):
-  try:
-   al=-10**9;bv=-10**9;nb=best
-   for path,nown,nene,nK,isc in mv:
-    nB,nW=(nown,nene) if side==0 else (nene,nown)
-    v=-S(nB,nW,nK,1-side,dep-1,-10**9,-al,0 if isc else nc+1,1,0)
-    vals[tuple(path)]=v
-    if v>bv:bv=v;nb=path
-    if v>al:al=v
-   best=nb;mv.sort(key=lambda m:-vals.get(tuple(m[0]),-10**9))
+ return bst
+def neg(S,sd,dep,al,be,ply,nc):
+ ND[0]+=1
+ if ND[0]>BUD:raise TO
+ if nc>=40:return 0
+ if dep<=0:return qs(S,sd,al,be,ply,nc)
+ key=S+(sd,);ent=TT.get(key);tm=None
+ if ent:
+  ed,val,fl,tm=ent
+  if ed>=dep:
+   if fl==0:return val
+   if fl==1:al=max(al,val)
+   else:be=min(be,val)
+   if al>=be:return val
+ ms=gen(S,sd)
+ if not ms:return -MATE+ply
+ ms.sort(key=lambda m:(m[1]==tm,m[2]),reverse=True)
+ bst=-INF;bmv=None;a0=al
+ for NS,P,cn in ms:
+  v=-neg(NS,1-sd,dep-1,-be,-al,ply+1,0 if cn else nc+1)
+  if v>bst:bst=v;bmv=P
+  if v>al:al=v
+  if al>=be:break
+ TT[key]=(dep,bst,2 if bst<=a0 else 1 if bst>=be else 0,bmv)
+ return bst
+def choose(S,sd,nc):
+ ms=gen(S,sd)
+ if len(ms)==1:return ms[0]
+ if len(TT)>400000:TT.clear()
+ ND[0]=0;bst=ms[0];dep=2
+ while dep<80:
+  try:neg(S,sd,dep,-INF,INF,0,nc)
   except TO:break
- return "".join(NM[s] for s in best)
-while True:
- g=P("/game",{})
- if g["status"]=="done":break
- while g["status"]=="your_move":
-  m=choose(g["position"])
-  if m not in g["legal_moves"]:m=g["legal_moves"][0]
-  g=P("/move",{"game":g["game"],"move":m})
+  ent=TT.get(S+(sd,))
+  if ent:
+   for m in ms:
+    if m[1]==ent[3]:bst=m
+  dep+=1
+ return bst
+def nm(s):
+ r=s>>2;return"abcdefgh"[2*(s&3)+(r&1)]+str(r+1)
+def parse(p):
+ z=p.split();v=[0,0,0,0]
+ for i,ch in enumerate(z[0]):
+  k="bBwW".find(ch)
+  if k>=0:v[k]|=1<<i
+ return tuple(v),0 if z[1]=="b" else 1,int(z[2])
+def main():
+ u0=os.environ["MAKEFUN_ENV_URL"].rstrip("/")
+ def post(path,obj):
+  rq=U.Request(u0+path,data=json.dumps(obj).encode(),headers={"Content-Type":"application/json"})
+  for _ in range(3):
+   try:return json.loads(U.urlopen(rq,timeout=60).read())
+   except Exception:pass
+  raise SystemExit(1)
+ st=post("/game",{})
+ while st.get("status")!="done":
+  if st.get("status")=="your_move":
+   S,sd,nc=parse(st["position"])
+   mv=choose(S,sd,nc)
+   s="".join(nm(x)for x in mv[1])
+   if s not in st.get("legal_moves",[s]):s=st["legal_moves"][0]
+   st=post("/move",{"game":st["game"],"move":s})
+  else:st=post("/game",{})
+if os.environ.get("MAKEFUN_ENV_URL"):main()
